@@ -1,34 +1,34 @@
-# PAYOM — Beta 1.0
+# PAYOM 2.0
 
-Мессенджер для Android. Flutter + Supabase.
+Мессенджер для Android на Flutter + Supabase.
 
-## Что уже работает
-- Регистрация по email и паролю, вход через Google, подтверждение почты
-- Обязательный профиль: имя, фамилия, уникальный username, телефон (телефон хранится отдельно и не виден другим)
-- Поиск пользователей (username, имя, фамилия, номер) и личные чаты в реальном времени
-- Языки: русский, English, Тоҷикӣ
+## Уже добавлено в ветке PAYOM 2.0
+- Регистрация по email и паролю с подтверждением адреса через письмо Supabase.
+- Обязательный профиль: имя, фамилия, уникальный username и номер телефона.
+- Редактирование профиля и загрузка фотографии профиля.
+- Поиск пользователей по username, имени, фамилии и номеру.
+- Личные чаты с сообщениями в реальном времени.
+- Отправка фотографий из галереи или камеры.
+- Запись и отправка голосовых сообщений.
+- Создание групп (лимит базы — до 500 участников) и каналов (до 5 000).
+- Русский, English и Тоҷикӣ.
+- Сборка APK через GitHub Actions.
 
-## Запуск на компьютере
-```
+## Важно
+Групповые и канальные функции зависят от RLS-политик и триггеров Supabase. Фото и голосовые сообщения используют приватный bucket `chat-media`; аватары используют bucket `avatars`. Перед публичным запуском нужно проверить правила Storage и RLS на тестовых аккаунтах.
+
+Голосовые/видеозвонки, push-уведомления, PIN/биометрия, реакции/ответы/пересылка в интерфейсе, восстановление аккаунта и PAYOM PLUS ещё не реализованы. Для звонков нужен отдельный realtime media-сервис; подписки требуют платёжного провайдера.
+
+## Сборка локально
+```bash
 flutter create --platforms=android --org io.payom --project-name payom .
 python3 tool/patch_android.py
 flutter pub get
-flutter run
+flutter build apk --release
 ```
 
-## Сборка APK через GitHub
-1. Создай репозиторий на GitHub и загрузи туда всё содержимое этой папки.
-2. Вкладка Actions → Build APK → Run workflow (или просто push в main).
-3. Готовый APK скачай из Artifacts → payom-apk.
+## GitHub Actions
+Открой Actions → Build APK → Run workflow и выбери ветку `payom-2.0`. После успешной сборки APK будет в Artifacts → `payom-apk`.
 
-## Настройка Supabase (один раз)
-Authentication → URL Configuration → Redirect URLs: добавить `io.payom.app://login-callback/`
-
-Authentication → Providers:
-- Email: включить, Confirm email — включено
-- Google: включить, вставить Client ID и Client Secret из Google Cloud Console
-  (в Google Cloud в «Authorized redirect URIs» указать адрес вида
-  `https://raukffeypzjhylmwvuql.supabase.co/auth/v1/callback`)
-
-## Дальше
-Группы и каналы, фото и голосовые сообщения, звонки, PIN и биометрия, PAYOM PLUS, push-уведомления, SMS-подтверждение номера.
+## Supabase
+Сохрани текущий email-провайдер и включённое подтверждение email. Не вставляй секретный `service_role` key в приложение. Для чатов Storage и базы данных должны быть включены соответствующие RLS/Storage policies.

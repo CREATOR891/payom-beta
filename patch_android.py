@@ -1,16 +1,20 @@
-"""Патч AndroidManifest после `flutter create`: интернет, название и deep link для Supabase Auth."""
+"""PAYOM Android permissions, app label and Supabase deep link."""
 import pathlib
 import re
 
 p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text(encoding='utf-8')
 
-if 'android.permission.INTERNET' not in s:
-    s = s.replace(
-        '<application',
-        '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-        1,
-    )
+for permission in (
+    'android.permission.INTERNET',
+    'android.permission.RECORD_AUDIO',
+):
+    if permission not in s:
+        s = s.replace(
+            '<application',
+            f'<uses-permission android:name="{permission}"/>\n    <application',
+            1,
+        )
 
 s = re.sub(r'android:label="[^"]*"', 'android:label="PAYOM"', s, count=1)
 

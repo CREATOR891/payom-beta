@@ -1,4 +1,12 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../l10n/strings.dart';
@@ -15,9 +23,12 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final _controller = TextEditingController();
+  final _picker = ImagePicker();
+  final _recorder = AudioRecorder();
   late final Stream<List<Map<String, dynamic>>> _stream;
   final String _me = supa.auth.currentUser!.id;
   bool _sending = false;
+  bool _recording = false;
 
   @override
   void initState() {
@@ -34,13 +45,13 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    unawaited(_recorder.dispose());
     super.dispose();
   }
 
   Future<void> _markRead() async {
     try {
-      await supa
-          .from('conversation_members')
+      await supa.from('conversation_members')
           .update({'last_read_at': DateTime.now().toUtc().toIso8601String()})
           .eq('conversation_id', widget.conversationId)
           .eq('user_id', _me);
@@ -62,11 +73,126 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (mounted) {
         _controller.text = text;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(tr(context, 'error_generic'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'error_generic'))),
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    final file = await _picker.pickImage(
+      source: source, imageQuality: 84, maxWidth: 1600,
+    );
+    if (file == null) return;
+    await _uploadMedia(File(file.path), kind: 'photo', extension: 'jpg');
+  }
+
+  Future<void> _showMediaPicker() async {
+    final choice = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(tr(context, 'gallery')),
+            onTap: () => Navigator.pop(context, ImageSource.gallery),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: Text(tr(context, 'camera')),
+            onTap: () => Navigator.pop(context, ImageSource.camera),
+          ),
+        ]),
+      ),
+    );
+    if (choice != null) await _pickAndSendImage(choice);
+  }
+
+  Future<void> _uploadMedia(
+    File file, {
+    required String kind,
+    required String extension,
+  }) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      final path = '${widget.conversationId}/$_me/${DateTime.now().millisecondsSinceEpoch}.$extension';
+      final size = await file.length();
+      await supa.storage.from('chat-media').upload(
+        path, file,
+      );
+      await supa.from('messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': _me,
+        'kind': kind,
+        'media_path': path,
+        'media_size': size,
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'media_send_failed'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_recording) {
+      final path = await _recorder.stop();
+      if (mounted) setState(() => _recording = false);
+      if (path != null) {
+        await _uploadMedia(
+          File(path), kind: 'voice', extension: 'm4a',
+        );
+      }
+      return;
+    }
+    try {
+      if (!await _recorder.hasPermission()) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(tr(context, 'microphone_permission'))),
+          );
+        }
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/payom_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 96000, sampleRate: 44100),
+        path: path,
+      );
+      if (mounted) setState(() => _recording = true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'record_failed'))),
+        );
+      }
+    }
+  }
+
+  Future<String> _signedMediaUrl(String path) =>
+      supa.storage.from('chat-media').createSignedUrl(path, 3600);
+
+  Future<void> _playVoice(String path) async {
+    try {
+      final url = await _signedMediaUrl(path);
+      final player = AudioPlayer();
+      await player.play(UrlSource(url));
+      unawaited(player.onPlayerComplete.first.then((_) => player.dispose()));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'media_open_failed'))),
+        );
+      }
     }
   }
 
@@ -76,113 +202,143 @@ class _ChatScreenState extends State<ChatScreen> {
     return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
+  Widget _mediaContent(Map<String, dynamic> message) {
+    final kind = message['kind'];
+    final path = message['media_path'] as String?;
+    if (kind == 'photo' && path != null) {
+      return FutureBuilder<String>(
+        future: _signedMediaUrl(path),
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return const SizedBox(width: 190, height: 150,
+              child: Center(child: CircularProgressIndicator()));
+          }
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(snap.data!, width: 220, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Text(tr(context, 'media_open_failed'))),
+          );
+        },
+      );
+    }
+    if (kind == 'voice' && path != null) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+          onPressed: () => _playVoice(path),
+          icon: const Icon(Icons.play_circle_fill_rounded, size: 34),
+        ),
+        Text(tr(context, 'voice_message')),
+      ]);
+    }
+    return Text((message['body'] as String?) ?? tr(context, 'unsupported_media'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      body: Column(
-        children: [
-          Expanded(
-            child: StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _stream,
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return Center(child: Text(tr(context, 'error_generic')));
-                }
-                if (!snap.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final messages = snap.data!
-                    .where((m) => m['deleted_for_everyone_at'] == null)
-                    .toList();
-                return ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  itemCount: messages.length,
-                  itemBuilder: (context, i) {
-                    final m = messages[i];
-                    final mine = m['sender_id'] == _me;
-                    final body = (m['body'] as String?) ?? '[${m['kind']}]';
-                    return Align(
-                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 3),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.78,
+      body: Column(children: [
+        Expanded(
+          child: StreamBuilder<List<Map<String, dynamic>>>(
+            stream: _stream,
+            builder: (context, snap) {
+              if (snap.hasError) return Center(child: Text(tr(context, 'error_generic')));
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              final messages = snap.data!
+                  .where((m) => m['deleted_for_everyone_at'] == null).toList();
+              return ListView.builder(
+                reverse: true,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                itemCount: messages.length,
+                itemBuilder: (context, i) {
+                  final m = messages[i];
+                  final mine = m['sender_id'] == _me;
+                  final kind = m['kind'];
+                  return Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.of(context).size.width * 0.78,
+                      ),
+                      decoration: BoxDecoration(
+                        color: mine ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(16),
+                          topRight: const Radius.circular(16),
+                          bottomLeft: Radius.circular(mine ? 16 : 4),
+                          bottomRight: Radius.circular(mine ? 4 : 16),
                         ),
-                        decoration: BoxDecoration(
-                          color: mine
-                              ? scheme.primaryContainer
-                              : scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(16),
-                            topRight: const Radius.circular(16),
-                            bottomLeft: Radius.circular(mine ? 16 : 4),
-                            bottomRight: Radius.circular(mine ? 4 : 16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (m['forwarded_from_id'] != null)
+                            Align(alignment: Alignment.centerLeft,
+                              child: Text(tr(context, 'forwarded'),
+                                style: TextStyle(fontSize: 11, color: scheme.primary))),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: kind == 'text'
+                                ? Text((m['body'] as String?) ?? '')
+                                : _mediaContent(m),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(body),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _time(m['created_at'] as String?),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
+                          const SizedBox(height: 2),
+                          Text(_time(m['created_at'] as String?),
+                            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                        ],
                       ),
-                    );
-                  },
-                );
-              },
-            ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      minLines: 1,
-                      maxLines: 5,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: tr(context, 'message_hint'),
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      onSubmitted: (_) => _send(),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            child: Row(children: [
+              IconButton(
+                tooltip: tr(context, 'attach_photo'),
+                onPressed: _sending ? null : _showMediaPicker,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  minLines: 1,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: tr(context, 'message_hint'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _sending ? null : _send,
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
+                  onSubmitted: (_) => _send(),
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: _recording ? tr(context, 'stop_recording') : tr(context, 'record_voice'),
+                onPressed: _sending ? null : _toggleRecording,
+                color: _recording ? scheme.error : null,
+                icon: Icon(_recording ? Icons.stop_circle : Icons.mic_none_rounded),
+              ),
+              IconButton.filled(
+                onPressed: _sending ? null : _send,
+                icon: const Icon(Icons.send_rounded),
+              ),
+            ]),
           ),
-        ],
-      ),
+        ),
+      ]),
     );
   }
 }
