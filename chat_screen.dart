@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -32,6 +33,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final String _me = supa.auth.currentUser!.id;
   bool _sending = false;
   bool _recording = false;
+  StreamSubscription<Amplitude>? _amplitudeSub;
+  final List<double> _recordingLevels = [];
 
   @override
   void initState() {
@@ -48,6 +51,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    unawaited(_amplitudeSub?.cancel());
     unawaited(_recorder.dispose());
     super.dispose();
   }
@@ -149,6 +153,7 @@ class _ChatScreenState extends State<ChatScreen> {
     required String kind,
     required String extension,
     String? fileName,
+    String? body,
   }) async {
     if (_sending) return;
     setState(() => _sending = true);
@@ -165,6 +170,7 @@ class _ChatScreenState extends State<ChatScreen> {
         'media_path': path,
         'media_size': size,
         if (fileName != null) 'body': fileName,
+        if (body != null) 'body': body,
       });
     } catch (_) {
       if (mounted) {
@@ -180,10 +186,16 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _toggleRecording() async {
     if (_recording) {
       final path = await _recorder.stop();
-      if (mounted) setState(() => _recording = false);
+      await _amplitudeSub?.cancel();
+      _amplitudeSub = null;
+      final levels = List<double>.from(_recordingLevels);
+      if (mounted) setState(() { _recording = false; _recordingLevels.clear(); });
       if (path != null) {
         await _uploadMedia(
-          File(path), kind: 'voice', extension: 'm4a',
+          File(path),
+          kind: 'voice',
+          extension: 'm4a',
+          body: jsonEncode(levels),
         );
       }
       return;
@@ -203,6 +215,15 @@ class _ChatScreenState extends State<ChatScreen> {
         const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 96000, sampleRate: 44100),
         path: path,
       );
+      _recordingLevels.clear();
+      _amplitudeSub = _recorder.onAmplitudeChanged(const Duration(milliseconds: 100))
+          .listen((amplitude) {
+        final normalized = ((amplitude.current + 60) / 60).clamp(0.0, 1.0);
+        if (mounted) setState(() {
+          _recordingLevels.add(normalized);
+          if (_recordingLevels.length > 48) _recordingLevels.removeAt(0);
+        });
+      });
       if (mounted) setState(() => _recording = true);
     } catch (_) {
       if (mounted) {
@@ -295,7 +316,24 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     }
     if (kind == 'voice' && path != null) {
-      final seed = path.hashCode.abs();
+      List<double> levels = [];
+      try {
+        final decoded = jsonDecode((message['body'] as String?) ?? '[]');
+        if (decoded is List) {
+          levels = decoded.whereType<num>().map((v) => v.toDouble()).toList();
+        }
+      } catch (_) {}
+      if (levels.isEmpty) {
+        final seed = path.hashCode.abs();
+        levels = List.generate(22, (i) =>
+          ((((seed >> (i % 16)) + i * 13) % 22) + 6) / 34);
+      }
+      final bars = List.generate(22, (i) {
+        final index = levels.length <= 22
+            ? (i * levels.length ~/ 22).clamp(0, levels.length - 1)
+            : (i * (levels.length - 1) ~/ 21);
+        return levels[index];
+      });
       return Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           onPressed: () => _playVoice(path),
@@ -305,7 +343,7 @@ class _ChatScreenState extends State<ChatScreen> {
           22,
           (i) => Container(
             width: 3,
-            height: 6 + (((seed >> (i % 16)) + i * 13) % 22).toDouble(),
+            height: 6 + bars[i] * 28,
             margin: const EdgeInsets.symmetric(horizontal: 1),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primary,
