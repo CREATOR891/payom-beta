@@ -130,6 +130,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _openSearch,
           ),
           IconButton(
+            tooltip: tr(context, 'new_group_channel'),
+            icon: const Icon(Icons.group_add_rounded),
+            onPressed: _createConversation,
+          ),
+          IconButton(
             tooltip: tr(context, 'settings'),
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
