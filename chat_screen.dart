@@ -37,6 +37,179 @@ class _ChatScreenState extends State<ChatScreen> {
   StreamSubscription<Amplitude>? _amplitudeSub;
   final List<double> _recordingLevels = [];
 
+  int _disappearingSeconds = 0;
+  final Set<String> _hiddenMessageIds = {};
+
+  Future<void> _loadChatOptions() async {
+    try {
+      final row = await supa.from('conversations')
+          .select('disappearing_seconds')
+          .eq('id', widget.conversationId).single();
+      final hidden = await supa.from('message_deletions')
+          .select('message_id')
+          .eq('user_id', _me);
+      if (!mounted) return;
+      setState(() {
+        _disappearingSeconds = (row['disappearing_seconds'] as num?)?.toInt() ?? 0;
+        _hiddenMessageIds
+          ..clear()
+          ..addAll(hidden.map((e) => e['message_id'].toString()));
+      });
+    } catch (_) {
+      // A missing migration must not prevent the chat from opening.
+    }
+  }
+
+  Future<void> _chooseDisappearingTimer() async {
+    const options = <int, String>{
+      0: 'Выключено',
+      10: '10 секунд',
+      30: '30 секунд',
+      60: '1 минута',
+      300: '5 минут',
+      3600: '1 час',
+      86400: '24 часа',
+      604800: '7 дней',
+    };
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Исчезающие сообщения'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: options.entries.map((entry) => RadioListTile<int>(
+            value: entry.key,
+            groupValue: _disappearingSeconds,
+            title: Text(entry.value),
+            onChanged: (value) => Navigator.pop(context, value),
+            dense: true,
+          )).toList(),
+        ),
+      ),
+    );
+    if (selected == null) return;
+    try {
+      await supa.rpc('set_disappearing_timer', params: {
+        'p_conversation_id': widget.conversationId,
+        'p_seconds': selected,
+      });
+      if (mounted) setState(() => _disappearingSeconds = selected);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(selected == 0
+              ? 'Таймер отключён' : 'Таймер обновлён для новых сообщений')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось изменить таймер. Проверьте SQL-миграцию.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _showMessageActions(Map<String, dynamic> message) async {
+    final mine = message['sender_id'] == _me;
+    final isText = message['kind'] == 'text';
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (mine && isText)
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Изменить сообщение'),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: const Text('Удалить у меня'),
+            onTap: () => Navigator.pop(context, 'mine'),
+          ),
+          if (mine)
+            ListTile(
+              leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+              title: const Text('Удалить у всех'),
+              onTap: () => Navigator.pop(context, 'all'),
+            ),
+        ]),
+      ),
+    );
+    if (choice == 'edit') await _editMessage(message);
+    if (choice == 'mine') await _deleteMessageForMe(message['id'].toString());
+    if (choice == 'all') await _deleteMessageForEveryone(message['id'].toString());
+  }
+
+  Future<void> _editMessage(Map<String, dynamic> message) async {
+    final controller = TextEditingController(text: (message['body'] ?? '').toString());
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Изменить сообщение'),
+        content: TextField(controller: controller, autofocus: true, minLines: 1, maxLines: 5),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Сохранить')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.isEmpty) return;
+    try {
+      await supa.rpc('edit_message', params: {
+        'p_message_id': message['id'],
+        'p_body': value,
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось изменить сообщение')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteMessageForMe(String id) async {
+    try {
+      await supa.rpc('hide_message_for_me', params: {'p_message_id': id});
+      if (mounted) setState(() => _hiddenMessageIds.add(id));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось удалить сообщение у вас')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteMessageForEveryone(String id) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить у всех?'),
+        content: const Text('Сообщение исчезнет у всех участников чата.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await supa.rpc('delete_message_for_everyone', params: {'p_message_id': id});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось удалить сообщение у всех')),
+        );
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +220,7 @@ class _ChatScreenState extends State<ChatScreen> {
         .order('created_at', ascending: false)
         .limit(200);
     _markRead();
+    _loadChatOptions();
   }
 
   @override
@@ -360,7 +534,18 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: 'Исчезающие сообщения',
+            onPressed: _chooseDisappearingTimer,
+            icon: Icon(_disappearingSeconds == 0
+                ? Icons.timer_outlined : Icons.timer),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: Column(children: [
         Expanded(
           child: StreamBuilder<List<Map<String, dynamic>>>(
@@ -369,7 +554,12 @@ class _ChatScreenState extends State<ChatScreen> {
               if (snap.hasError) return Center(child: Text(tr(context, 'error_generic')));
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
               final messages = snap.data!
-                  .where((m) => m['deleted_for_everyone_at'] == null).toList();
+                  .where((m) => m['deleted_for_everyone_at'] == null)
+                  .where((m) => !_hiddenMessageIds.contains(m['id'].toString()))
+                  .where((m) {
+                    final expiry = DateTime.tryParse((m['expires_at'] ?? '').toString());
+                    return expiry == null || expiry.isAfter(DateTime.now().toUtc());
+                  }).toList();
               return ListView.builder(
                 reverse: true,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -378,7 +568,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   final m = messages[i];
                   final mine = m['sender_id'] == _me;
                   final kind = m['kind'];
-                  return Align(
+                  return GestureDetector(
+                    onLongPress: () => _showMessageActions(m),
+                    child: Align(
                     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                     child: Container(
                       margin: const EdgeInsets.symmetric(vertical: 3),
@@ -410,10 +602,19 @@ class _ChatScreenState extends State<ChatScreen> {
                                 : _mediaContent(m),
                           ),
                           const SizedBox(height: 2),
-                          Text(_time(m['created_at'] as String?),
-                            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (m['edited_at'] != null)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 5),
+                                child: Text('изменено',
+                                  style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                              ),
+                            Text(_time(m['created_at'] as String?),
+                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                          ]),
                         ],
                       ),
+                    ),
                     ),
                   );
                 },
