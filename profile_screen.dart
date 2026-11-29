@@ -107,7 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final phone = _phone.text.replaceAll(RegExp(r'[^+0-9]'), '');
     if (first.isEmpty || last.isEmpty ||
         !RegExp(r'^[a-zA-Z0-9_]{3,32}$').hasMatch(username) ||
-        !RegExp(r'\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+        !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
       setState(() => _error = tr(context, 'profile_invalid'));
       return;
     }
