@@ -70,21 +70,22 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.message_deletions(message_id, user_id)
-  select m.id, auth.uid()
-  from public.messages m
-  where m.id = p_message_id
-    and exists (
-      select 1 from public.conversation_members cm
-      where cm.conversation_id = m.conversation_id
-        and cm.user_id = auth.uid()
-        and cm.left_at is null
-    )
-  on conflict do nothing;
-
-  if not found then
+  if not exists (
+    select 1 from public.messages m
+    where m.id = p_message_id
+      and exists (
+        select 1 from public.conversation_members cm
+        where cm.conversation_id = m.conversation_id
+          and cm.user_id = auth.uid()
+          and cm.left_at is null
+      )
+  ) then
     raise exception 'Message not found or access denied';
   end if;
+
+  insert into public.message_deletions(message_id, user_id)
+  values (p_message_id, auth.uid())
+  on conflict do nothing;
 end;
 $$;
 
