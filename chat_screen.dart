@@ -295,6 +295,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     }
     if (kind == 'voice' && path != null) {
+      final seed = path.hashCode.abs();
       return Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           onPressed: () => _playVoice(path),
@@ -304,7 +305,7 @@ class _ChatScreenState extends State<ChatScreen> {
           22,
           (i) => Container(
             width: 3,
-            height: 7 + ((i * 17 + 11) % 19).toDouble(),
+            height: 6 + (((seed >> (i % 16)) + i * 13) % 22).toDouble(),
             margin: const EdgeInsets.symmetric(horizontal: 1),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primary,
@@ -387,20 +388,26 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
             child: Row(children: [
-              IconButton(
-                tooltip: 'Файлы',
-                onPressed: _sending ? null : _pickAndSendFile,
-                icon: const Icon(Icons.attach_file_rounded),
-              ),
-              IconButton(
-                tooltip: 'Видеокружок',
-                onPressed: _sending ? null : _pickVideoNote,
-                icon: const Icon(Icons.video_camera_back_rounded),
-              ),
-              IconButton(
-                tooltip: tr(context, 'attach_photo'),
-                onPressed: _sending ? null : _showMediaPicker,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
+              PopupMenuButton<String>(
+                enabled: !_sending,
+                tooltip: 'Вложения',
+                onSelected: (value) {
+                  if (value == 'file') _pickAndSendFile();
+                  if (value == 'photo') _showMediaPicker();
+                  if (value == 'video_note') _pickVideoNote();
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'photo', child: ListTile(
+                    leading: Icon(Icons.photo_camera_back_outlined),
+                    title: Text('Фото / камера'), dense: true)),
+                  PopupMenuItem(value: 'file', child: ListTile(
+                    leading: Icon(Icons.attach_file_rounded),
+                    title: Text('Документ или видео'), dense: true)),
+                  PopupMenuItem(value: 'video_note', child: ListTile(
+                    leading: Icon(Icons.video_camera_back_rounded),
+                    title: Text('Видеосообщение'), dense: true)),
+                ],
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 28),
               ),
               Expanded(
                 child: TextField(
@@ -420,13 +427,16 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               const SizedBox(width: 4),
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onLongPressStart: _sending ? null : (_) => _toggleRecording(),
                 onLongPressEnd: _sending ? null : (_) => _toggleRecording(),
-                child: IconButton(
-                  tooltip: _recording ? tr(context, 'stop_recording') : tr(context, 'record_voice'),
-                  onPressed: _sending ? null : _toggleRecording,
-                  color: _recording ? scheme.error : null,
-                  icon: Icon(_recording ? Icons.stop_circle : Icons.mic_none_rounded),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  child: Icon(
+                    _recording ? Icons.mic_rounded : Icons.mic_none_rounded,
+                    color: _recording ? scheme.error : scheme.primary,
+                    size: 26,
+                  ),
                 ),
               ),
               IconButton.filled(
