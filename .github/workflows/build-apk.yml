@@ -2,9 +2,9 @@ name: Build APK
 
 on:
   push:
-    branches: [main, payom-2.0]
+    branches: [main, payom-2.0, payom-blue-ui]
   pull_request:
-    branches: [main]
+    branches: [main, payom-2.0]
   workflow_dispatch:
 
 jobs:
