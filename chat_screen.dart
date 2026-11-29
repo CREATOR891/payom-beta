@@ -305,7 +305,7 @@ class _ChatScreenState extends State<ChatScreen> {
             height: 7 + ((i * 17 + 11) % 19).toDouble(),
             margin: const EdgeInsets.symmetric(horizontal: 1),
             decoration: BoxDecoration(
-              color: scheme.primary,
+              color: Theme.of(context).colorScheme.primary,
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -421,6 +421,88 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+
+class _VideoMessagePreview extends StatefulWidget {
+  const _VideoMessagePreview({required this.url, required this.circular});
+
+  final String url;
+  final bool circular;
+
+  @override
+  State<_VideoMessagePreview> createState() => _VideoMessagePreviewState();
+}
+
+class _VideoMessagePreviewState extends State<_VideoMessagePreview> {
+  late final VideoPlayerController _controller;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..initialize().then((_) {
+        if (mounted) setState(() => _ready = true);
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = GestureDetector(
+      onTap: () {
+        if (!_ready) return;
+        setState(() {
+          _controller.value.isPlaying ? _controller.pause() : _controller.play();
+        });
+      },
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (_ready)
+            AspectRatio(
+              aspectRatio: _controller.value.aspectRatio,
+              child: VideoPlayer(_controller),
+            )
+          else
+            const SizedBox(
+              width: 190,
+              height: 150,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          if (!_ready || !_controller.value.isPlaying)
+            const Icon(Icons.play_circle_fill_rounded,
+                size: 48, color: Colors.white),
+        ],
+      ),
+    );
+    if (!widget.circular) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(width: 220, child: player),
+      );
+    }
+    return ClipOval(
+      child: SizedBox(
+        width: 190,
+        height: 190,
+        child: FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: _ready ? _controller.value.size.width : 190,
+            height: _ready ? _controller.value.size.height : 190,
+            child: player,
+          ),
+        ),
+      ),
     );
   }
 }
