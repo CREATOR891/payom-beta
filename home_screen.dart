@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../l10n/strings.dart';
 import 'chat_screen.dart';
+import 'create_conversation_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
@@ -99,6 +100,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _open(String id, String title) async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ChatScreen(conversationId: id, title: title)),
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _createConversation() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CreateConversationScreen()),
     );
     if (mounted) _reload();
   }
