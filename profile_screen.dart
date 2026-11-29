@@ -90,7 +90,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final path = '$_uid/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
       await supa.storage.from('avatars').upload(
         path, File(image.path),
-        fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true),
       );
       await supa.from('profiles').update({'avatar_path': path}).eq('id', _uid);
       if (mounted) setState(() => _avatarPath = path);
