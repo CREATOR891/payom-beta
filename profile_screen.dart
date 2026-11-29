@@ -19,6 +19,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _last = TextEditingController();
   final _username = TextEditingController();
   final _phone = TextEditingController();
+  final _description = TextEditingController();
   bool _loading = true;
   bool _saving = false;
   bool _uploading = false;
@@ -39,13 +40,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _last.dispose();
     _username.dispose();
     _phone.dispose();
+    _description.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final profile = await supa.from('profiles').select(
-        'first_name,last_name,username,avatar_path',
+        'first_name,last_name,username,avatar_path,description',
       ).eq('id', _uid).single();
       final phone = await supa.from('user_phones').select('phone')
           .eq('user_id', _uid).maybeSingle();
@@ -54,6 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _last.text = (profile['last_name'] ?? '').toString();
       _username.text = (profile['username'] ?? '').toString();
       _phone.text = (phone?['phone'] ?? '').toString();
+      _description.text = (profile['description'] ?? '').toString();
       _avatarPath = profile['avatar_path'] as String?;
     } catch (_) {
       if (mounted) _error = tr(context, 'error_generic');
@@ -117,6 +120,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'first_name': first,
         'last_name': last,
         'username': username,
+        'description': _description.text.trim(),
         'display_name': '$first $last'.length > 64
             ? '$first $last'.substring(0, 64) : '$first $last',
       }).eq('id', _uid);
@@ -166,6 +170,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 12),
               TextField(controller: _phone, keyboardType: TextInputType.phone,
                 decoration: InputDecoration(labelText: tr(context, 'phone'))),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _description,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 160,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'О себе',
+                  hintText: 'Расскажите немного о себе',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
