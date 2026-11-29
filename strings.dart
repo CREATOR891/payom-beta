@@ -33,6 +33,8 @@ const _t = <String, Map<String, String>>{
     'profile_hint':
         'Заполните данные, чтобы начать. Номер телефона не показывается другим пользователям.',
     'chats': 'Чаты',
+    'channels': 'Каналы',
+    'no_channels': 'Каналов пока нет. Найдите интересные каналы или создайте свой.',
     'search': 'Поиск',
     'search_hint': 'Username, имя, фамилия или номер',
     'search_min': 'Введите минимум 3 символа',
@@ -98,6 +100,8 @@ const _t = <String, Map<String, String>>{
     'profile_hint':
         'Fill in your details to get started. Your phone number is not shown to other users.',
     'chats': 'Chats',
+    'channels': 'Channels',
+    'no_channels': 'No channels yet. Find interesting channels or create your own.',
     'search': 'Search',
     'search_hint': 'Username, name, surname or number',
     'search_min': 'Enter at least 3 characters',
@@ -163,6 +167,8 @@ const _t = <String, Map<String, String>>{
     'profile_hint':
         'Барои оғоз маълумотро пур кунед. Рақами телефон ба дигар корбарон нишон дода намешавад.',
     'chats': 'Чатҳо',
+    'channels': 'Каналҳо',
+    'no_channels': 'Ҳоло канал нест. Каналҳои ҷолибро ёбед ё канали худро созед.',
     'search': 'Ҷустуҷӯ',
     'search_hint': 'Username, ном, насаб ё рақам',
     'search_min': 'Ақаллан 3 аломат ворид кунед',

@@ -8,6 +8,7 @@ s = p.read_text(encoding='utf-8')
 for permission in (
     'android.permission.INTERNET',
     'android.permission.RECORD_AUDIO',
+    'android.permission.CAMERA',
 ):
     if permission not in s:
         s = s.replace(
