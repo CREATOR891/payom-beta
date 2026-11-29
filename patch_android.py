@@ -12,7 +12,7 @@ for permission in (
     if permission not in s:
         s = s.replace(
             '<application',
-            f'<uses-permission android:name="{permission}"/>\\n    <application',
+            f'<uses-permission android:name="{permission}"/>\n    <application',
             1,
         )
 
