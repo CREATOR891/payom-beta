@@ -148,6 +148,7 @@ class _ChatScreenState extends State<ChatScreen> {
     File file, {
     required String kind,
     required String extension,
+    String? fileName,
   }) async {
     if (_sending) return;
     setState(() => _sending = true);
@@ -163,6 +164,7 @@ class _ChatScreenState extends State<ChatScreen> {
         'kind': kind,
         'media_path': path,
         'media_size': size,
+        if (fileName != null) 'body': fileName,
       });
     } catch (_) {
       if (mounted) {
