@@ -16,7 +16,7 @@ jobs:
           mkdir -p lib/screens lib/l10n tool
           mv -f main.dart config.dart theme.dart lib/ 2>/dev/null || true
           mv -f strings.dart lib/l10n/ 2>/dev/null || true
-          mv -f auth_gate.dart auth_screen.dart chat_screen.dart home_screen.dart profile_setup_screen.dart search_screen.dart settings_screen.dart lib/screens/ 2>/dev/null || true
+          mv -f auth_gate.dart auth_screen.dart chat_screen.dart home_screen.dart profile_setup_screen.dart search_screen.dart settings_screen.dart profile_screen.dart create_conversation_screen.dart lib/screens/ 2>/dev/null || true
           mv -f patch_android.py tool/ 2>/dev/null || true
           ls -R lib tool
 
