@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:video_player/video_player.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -88,6 +91,36 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (file == null) return;
     await _uploadMedia(File(file.path), kind: 'photo', extension: 'jpg');
+  }
+
+  Future<void> _pickAndSendFile() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.any);
+    if (result == null || result.files.isEmpty) return;
+    final picked = result.files.single;
+    final path = picked.path;
+    if (path == null) return;
+    final ext = (picked.extension ?? 'bin').toLowerCase();
+    final video = const {'mp4', 'mov', 'm4v', 'webm', 'mkv'}.contains(ext);
+    await _uploadMedia(
+      File(path),
+      kind: video ? 'video' : 'file',
+      extension: ext,
+      fileName: picked.name,
+    );
+  }
+
+  Future<void> _pickVideoNote() async {
+    final picked = await _picker.pickVideo(
+      source: ImageSource.camera,
+      maxDuration: const Duration(seconds: 60),
+    );
+    if (picked == null) return;
+    await _uploadMedia(
+      File(picked.path),
+      kind: 'video_note',
+      extension: 'mp4',
+      fileName: 'Видеосообщение',
+    );
   }
 
   Future<void> _showMediaPicker() async {
@@ -221,13 +254,62 @@ class _ChatScreenState extends State<ChatScreen> {
         },
       );
     }
+    if ((kind == 'video' || kind == 'video_note') && path != null) {
+      return FutureBuilder<String>(
+        future: _signedMediaUrl(path),
+        builder: (context, snap) {
+          if (!snap.hasData) return const SizedBox(
+            width: 190, height: 150,
+            child: Center(child: CircularProgressIndicator()),
+          );
+          return _VideoMessagePreview(
+            url: snap.data!,
+            circular: kind == 'video_note',
+          );
+        },
+      );
+    }
+    if (kind == 'file' && path != null) {
+      return FutureBuilder<String>(
+        future: _signedMediaUrl(path),
+        builder: (context, snap) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.insert_drive_file_rounded, size: 30),
+            const SizedBox(width: 8),
+            Flexible(child: Text(
+              (message['body'] as String?) ?? 'Файл',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            )),
+            IconButton(
+              onPressed: snap.hasData
+                  ? () => launchUrl(Uri.parse(snap.data!), mode: LaunchMode.externalApplication)
+                  : null,
+              icon: const Icon(Icons.open_in_new_rounded),
+            ),
+          ],
+        ),
+      );
+    }
     if (kind == 'voice' && path != null) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           onPressed: () => _playVoice(path),
           icon: const Icon(Icons.play_circle_fill_rounded, size: 34),
         ),
-        Text(tr(context, 'voice_message')),
+        Row(mainAxisSize: MainAxisSize.min, children: List.generate(
+          22,
+          (i) => Container(
+            width: 3,
+            height: 7 + ((i * 17 + 11) % 19).toDouble(),
+            margin: const EdgeInsets.symmetric(horizontal: 1),
+            decoration: BoxDecoration(
+              color: scheme.primary,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        )),
       ]);
     }
     return Text((message['body'] as String?) ?? tr(context, 'unsupported_media'));
