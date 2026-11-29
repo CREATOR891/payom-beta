@@ -1,0 +1,46 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Arrange files
+        run: |
+          mkdir -p lib/screens lib/l10n tool
+          mv -f main.dart config.dart theme.dart lib/ 2>/dev/null || true
+          mv -f strings.dart lib/l10n/ 2>/dev/null || true
+          mv -f auth_gate.dart auth_screen.dart chat_screen.dart home_screen.dart profile_setup_screen.dart search_screen.dart settings_screen.dart lib/screens/ 2>/dev/null || true
+          mv -f patch_android.py tool/ 2>/dev/null || true
+          ls -R lib tool
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project
+        run: flutter create --platforms=android --org io.payom --project-name payom .
+
+      - name: Patch AndroidManifest
+        run: python3 tool/patch_android.py
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payom-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
