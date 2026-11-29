@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
@@ -114,13 +115,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _pickVideoNote() async {
-    final picked = await _picker.pickVideo(
-      source: ImageSource.camera,
-      maxDuration: const Duration(seconds: 60),
+    final path = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _VideoNoteRecorder()),
     );
-    if (picked == null) return;
+    if (path == null) return;
     await _uploadMedia(
-      File(picked.path),
+      File(path),
       kind: 'video_note',
       extension: 'mp4',
       fileName: 'Видеосообщение',
@@ -566,6 +566,163 @@ class _VideoMessagePreviewState extends State<_VideoMessagePreview> {
             child: player,
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+class _VideoNoteRecorder extends StatefulWidget {
+  const _VideoNoteRecorder();
+
+  @override
+  State<_VideoNoteRecorder> createState() => _VideoNoteRecorderState();
+}
+
+class _VideoNoteRecorderState extends State<_VideoNoteRecorder> {
+  CameraController? _camera;
+  bool _ready = false;
+  bool _recording = false;
+  bool _busy = false;
+  Timer? _limitTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) throw Exception('No camera');
+      final selected = cameras.firstWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+      final controller = CameraController(
+        selected,
+        ResolutionPreset.medium,
+        enableAudio: true,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _camera = controller;
+        _ready = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось открыть камеру')),
+        );
+      }
+    }
+  }
+
+  Future<void> _startRecording() async {
+    final camera = _camera;
+    if (!_ready || camera == null || _recording || _busy) return;
+    try {
+      await camera.startVideoRecording();
+      if (!mounted) return;
+      setState(() => _recording = true);
+      _limitTimer = Timer(const Duration(seconds: 60), _stopRecording);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось начать запись')),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    final camera = _camera;
+    if (!_recording || camera == null || _busy) return;
+    _busy = true;
+    _limitTimer?.cancel();
+    try {
+      final file = await camera.stopVideoRecording();
+      if (mounted) Navigator.of(context).pop(file.path);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _busy = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось сохранить видеосообщение')),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _limitTimer?.cancel();
+    _camera?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = _camera;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('Видеосообщение'),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: _recording ? _stopRecording : () => Navigator.pop(context),
+        ),
+      ),
+      body: Center(
+        child: !_ready || camera == null
+            ? const CircularProgressIndicator(color: Colors.white)
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GestureDetector(
+                    onLongPressStart: (_) => _startRecording(),
+                    onLongPressEnd: (_) => _stopRecording(),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        ClipOval(
+                          child: SizedBox(
+                            width: 270,
+                            height: 270,
+                            child: FittedBox(
+                              fit: BoxFit.cover,
+                              child: SizedBox(
+                                width: 270 * camera.value.aspectRatio,
+                                height: 270,
+                                child: CameraPreview(camera),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_recording)
+                          const Icon(Icons.fiber_manual_record,
+                              color: Colors.red, size: 34),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    _recording
+                        ? 'Отпустите, чтобы отправить'
+                        : 'Удерживайте круг, чтобы записать',
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                ],
+              ),
       ),
     );
   }
