@@ -29,6 +29,15 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(tr(context, 'settings'))),
       body: ListView(
         children: [
+          ListTile(
+            leading: const Icon(Icons.person_outline_rounded),
+            title: Text(tr(context, 'my_profile')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ProfileScreen()),
+            ),
+          ),
+          const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text(
