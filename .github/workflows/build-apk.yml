@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, payom-2.0]
   workflow_dispatch:
 
 jobs:
