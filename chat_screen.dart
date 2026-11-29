@@ -87,8 +87,7 @@ class _ChatScreenState extends State<ChatScreen> {
       source: source, imageQuality: 84, maxWidth: 1600,
     );
     if (file == null) return;
-    await _uploadMedia(File(file.path), kind: 'photo', contentType: 'image/jpeg',
-      extension: 'jpg');
+    await _uploadMedia(File(file.path), kind: 'photo', extension: 'jpg');
   }
 
   Future<void> _showMediaPicker() async {
@@ -115,7 +114,6 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _uploadMedia(
     File file, {
     required String kind,
-    required String contentType,
     required String extension,
   }) async {
     if (_sending) return;
@@ -125,7 +123,6 @@ class _ChatScreenState extends State<ChatScreen> {
       final size = await file.length();
       await supa.storage.from('chat-media').upload(
         path, file,
-        fileOptions: FileOptions(contentType: contentType, upsert: false),
       );
       await supa.from('messages').insert({
         'conversation_id': widget.conversationId,
@@ -151,7 +148,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(() => _recording = false);
       if (path != null) {
         await _uploadMedia(
-          File(path), kind: 'voice', contentType: 'audio/mp4', extension: 'm4a',
+          File(path), kind: 'voice', extension: 'm4a',
         );
       }
       return;
