@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   supabase_flutter: ^2.9.0
   image_picker: ^1.2.4
+  file_picker: ^10.3.7
+  video_player: ^2.10.0
   record: ^6.1.2
   audioplayers: ^6.5.1
   path_provider: ^2.1.5
