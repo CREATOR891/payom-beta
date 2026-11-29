@@ -218,7 +218,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _recordingLevels.clear();
       _amplitudeSub = _recorder.onAmplitudeChanged(const Duration(milliseconds: 100))
           .listen((amplitude) {
-        final normalized = ((amplitude.current + 60) / 60).clamp(0.0, 1.0);
+        final normalized = ((amplitude.current + 60) / 60).clamp(0.0, 1.0).toDouble();
         if (mounted) setState(() {
           _recordingLevels.add(normalized);
           if (_recordingLevels.length > 48) _recordingLevels.removeAt(0);
