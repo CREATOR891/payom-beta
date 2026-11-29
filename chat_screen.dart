@@ -388,6 +388,16 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
             child: Row(children: [
               IconButton(
+                tooltip: 'Файлы',
+                onPressed: _sending ? null : _pickAndSendFile,
+                icon: const Icon(Icons.attach_file_rounded),
+              ),
+              IconButton(
+                tooltip: 'Видеокружок',
+                onPressed: _sending ? null : _pickVideoNote,
+                icon: const Icon(Icons.video_camera_back_rounded),
+              ),
+              IconButton(
                 tooltip: tr(context, 'attach_photo'),
                 onPressed: _sending ? null : _showMediaPicker,
                 icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -409,11 +419,15 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton(
-                tooltip: _recording ? tr(context, 'stop_recording') : tr(context, 'record_voice'),
-                onPressed: _sending ? null : _toggleRecording,
-                color: _recording ? scheme.error : null,
-                icon: Icon(_recording ? Icons.stop_circle : Icons.mic_none_rounded),
+              GestureDetector(
+                onLongPressStart: _sending ? null : (_) => _toggleRecording(),
+                onLongPressEnd: _sending ? null : (_) => _toggleRecording(),
+                child: IconButton(
+                  tooltip: _recording ? tr(context, 'stop_recording') : tr(context, 'record_voice'),
+                  onPressed: _sending ? null : _toggleRecording,
+                  color: _recording ? scheme.error : null,
+                  icon: Icon(_recording ? Icons.stop_circle : Icons.mic_none_rounded),
+                ),
               ),
               IconButton.filled(
                 onPressed: _sending ? null : _send,
